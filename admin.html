@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>抽獎後台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 櫃檯工具，一眼看到「誰在等發放」
+   IDEA: 店裡的對帳本：待辦在最上面，處理完就劃掉
+   PICTURE: 待發放清單本身＋中獎率色條
+   COLOUR/TYPE: 象牙白底、朱紅標頭、金色提示；Noto Sans TC，標題用 Serif
+   LAYOUT: 頂部數字列 → 分頁（兌換處理／獎品與機率／活動設定） */
+:root{color-scheme:light dark;--bg:light-dark(#fbf6ec,#1a1210);--card:light-dark(#fff,#261b18);--ink:light-dark(#2b1a12,#f6ebe0);--mut:light-dark(#7a6455,#bba796);--line:light-dark(#eadfcb,#3d2e28);--red:#a3161e;--red2:light-dark(#a3161e,#ff6b6b);--gold:#f6c85f;--jade:light-dark(#1d7a55,#4fd29a);--warnbg:light-dark(#fff1d6,#3a2a10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.btn{height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700;white-space:nowrap}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ok{background:var(--jade);border-color:var(--jade);color:#fff}
+.btn:focus-visible,.in:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.in{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#1f1614);font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:700px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:6.5em!important;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--red);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font:900 20px/1.2 "Noto Serif TC",serif;margin:0}
+.badge{font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.2)}
+.top .sp{flex:1}
+.top .btn{height:36px;background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+main{max-width:1100px;margin:0 auto;padding:18px max(3vw,14px) 60px}
+</style>
+<header class="top">
+  <h1 id="hTitle">周年慶抽獎後台</h1><span class="badge" id="modeBadge"></span>
+  <span class="sp"></span>
+  <a class="btn" href="index.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">開啟抽獎頁</a>
+  <button class="btn hidden" id="logout">登出</button>
+</header>
+
+<style>
+.login{max-width:380px;margin:8vh auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.login h2{margin:0 0 4px;font:900 22px "Noto Serif TC",serif}
+.login label{display:block;font-weight:700;margin:14px 0 6px}
+.login .btn{width:100%;height:46px;margin-top:16px}
+.msg{min-height:20px;color:var(--red2);font-size:14px;margin-top:10px}
+.hint{color:var(--mut);font-size:13px;margin:6px 0 0}
+</style>
+<main>
+<section class="login hidden" id="loginView">
+  <h2>後台</h2>
+  <form id="loginForm">
+    <label for="pw">密碼</label><input class="in" id="pw" type="password" autocomplete="current-password">
+    <button class="btn pri" type="submit">登入</button>
+    <div class="msg" id="loginMsg" role="alert"></div>
+  </form>
+</section>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi .l{font-size:13px;color:var(--mut)}
+.kpi .v{font:700 clamp(22px,4vw,30px)/1.2 "Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+.kpi.hot{background:var(--warnbg);border-color:var(--gold)}
+.kpi.hot .v{color:var(--red2)}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi.hot{grid-column:1/-1}}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tab{border:0;background:none;padding:10px 14px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;min-height:44px}
+.tab[aria-selected=true]{color:var(--red2);border-color:var(--red2)}
+</style>
+<div id="appView" class="hidden">
+  <div class="kpis">
+    <div class="kpi hot"><div class="l">待發放（客人已按兌換）</div><div class="v" id="kReq">0</div></div>
+    <div class="kpi"><div class="l">抽獎次數</div><div class="v" id="kAll">0</div></div>
+    <div class="kpi"><div class="l">自摸中獎</div><div class="v" id="kWin">0</div></div>
+    <div class="kpi"><div class="l">實際中獎率</div><div class="v" id="kRate">0%</div></div>
+    <div class="kpi"><div class="l">已發放</div><div class="v" id="kDone">0</div></div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-t="redeem" aria-selected="true">兌換處理</button>
+    <button class="tab" role="tab" data-t="prizes" aria-selected="false">獎品與機率</button>
+    <button class="tab" role="tab" data-t="event" aria-selected="false">活動設定</button>
+  </nav>
+
+<style>
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.chip{height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip b{font-variant-numeric:tabular-nums;margin-left:4px}
+.bar .in{max-width:220px;height:36px}
+.bar .sp{flex:1}
+.tw{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:500;background:light-dark(#fcf8f1,#211714)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.st.requested{background:var(--gold);color:#5a0a0f}.st.won{background:light-dark(#e8f1ff,#1d2b44);color:light-dark(#1d4f91,#9cc1ff)}
+.st.granted{background:light-dark(#e3f5ec,#173527);color:var(--jade)}.st.void{background:light-dark(#eee,#333);color:var(--mut)}.st.lose{color:var(--mut)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.acts .btn{height:34px;padding:0 10px;font-size:14px}
+.empty{padding:36px 16px;text-align:center;color:var(--mut)}
+.pn{font-weight:700}
+.note{font-size:12px;color:var(--mut)}
+</style>
+<section id="tab-redeem">
+  <div class="bar" id="chips"></div>
+  <div class="bar">
+    <input class="in" id="q" placeholder="搜尋後五碼或電話" aria-label="搜尋">
+    <span class="sp"></span>
+    <button class="btn" id="copyCsv">複製 CSV</button>
+    <button class="btn" id="dlCsv">下載 CSV</button>
+  </div>
+  <div class="tw"><table class="stack"><thead><tr><th>抽獎時間</th><th>後五碼</th><th>會員電話</th><th>包廂</th><th>結果</th><th>狀態</th><th>處理</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<style>
+.ptab td{padding:8px}
+.ptab .in{height:40px}
+.ptab .num{max-width:100px;text-align:right}
+.unit{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.mix{display:flex;height:28px;border-radius:8px;overflow:hidden;margin:14px 0 6px;background:var(--line)}
+.mix div{height:100%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.warn{background:var(--warnbg);border-radius:10px;padding:10px 12px;margin-top:10px;font-weight:700;color:light-dark(#7a4b00,#ffcf70)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.panel h3{margin:0 0 6px;font-size:16px}
+.est{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.est div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.est b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.savebar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+</style>
+<section id="tab-prizes" class="hidden">
+  <div class="tw"><table class="stack ptab"><thead><tr><th>獎品名稱（客人看到的）</th><th>類型</th><th>數值</th><th>中獎率 %</th><th>限量（0＝不限）</th><th>已送出</th><th></th></tr></thead><tbody id="prows"></tbody></table></div>
+  <div class="savebar" style="justify-content:space-between"><button class="btn" id="addPrize">＋ 新增獎品</button><button class="btn pri" id="savePrizes">儲存獎品設定</button></div>
+  <div class="panel">
+    <h3 id="mixTitle"></h3>
+    <div class="mix" id="mix"></div>
+    <div class="legend" id="legend"></div>
+    <div class="warn hidden" id="mixWarn"></div>
+  </div>
+  <div class="panel">
+    <h3>成本預估</h3>
+    <div class="unit">若有 <input class="in num" id="estN" type="number" min="0" value="300" style="width:100px"> 人參加，大約會送出：</div>
+    <div class="est" id="est"></div>
+    <p class="hint">依目前設定的中獎率估算，限量獎品以上限計。</p>
+  </div>
+</section>
+
+<style>
+.form2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+.form2 label{display:block;font-weight:700;margin:12px 0 6px}
+.form2 .full{grid-column:1/-1}
+textarea.in{height:80px;padding:10px;resize:vertical}
+.radios{display:flex;gap:8px;flex-wrap:wrap}
+.radios label{display:flex;align-items:center;gap:6px;margin:0;font-weight:500;border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:44px}
+@media(max-width:600px){.form2{grid-template-columns:minmax(0,1fr)}}
+.danger{border-color:light-dark(#f2c3c3,#5a2525)}
+</style>
+<section id="tab-event" class="hidden">
+  <div class="panel" style="margin-top:0">
+    <div class="form2">
+      <div><label for="eTitle">活動標題</label><input class="in" id="eTitle"></div>
+      <div><label for="eSub">副標</label><input class="in" id="eSub"></div>
+      <div><label for="eStart">開始時間</label><input class="in" id="eStart" type="datetime-local"></div>
+      <div><label for="eEnd">結束時間</label><input class="in" id="eEnd" type="datetime-local"></div>
+      <div class="full"><label>抽獎狀態</label>
+        <div class="radios">
+          <label><input type="radio" name="mode" value="auto"> 依活動時間自動開關</label>
+          <label><input type="radio" name="mode" value="open"> 測試：立即開放</label>
+          <label><input type="radio" name="mode" value="closed"> 暫停抽獎</label>
+        </div></div>
+      <div class="full"><label for="eRooms">包廂名稱（用空格或逗號分開）</label><input class="in" id="eRooms"></div>
+      <div class="full"><label for="eNote">兌換說明（客人中獎後看到）</label><textarea class="in" id="eNote"></textarea></div>
+    </div>
+    <div class="savebar"><button class="btn pri" id="saveEvent">儲存活動設定</button></div>
+  </div>
+  <div class="panel danger">
+    <h3>清除所有抽獎紀錄</h3>
+    <p class="hint">正式開始前，把測試時抽的紀錄清掉。清除後無法復原，獎品設定會保留。請輸入「清除」兩個字再按按鈕。</p>
+    <div class="bar" style="margin-top:10px"><input class="in" id="resetTxt" style="max-width:160px" aria-label="輸入清除確認"><button class="btn" id="resetBtn">清除紀錄</button></div>
+  </div>
+</section>
+</div>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgba(20,8,6,.55)}
+.dlg{width:min(440px,100%);background:var(--card);border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.dlg h3{margin:0 0 10px;font:900 20px "Noto Serif TC",serif}
+.dlg .what{background:var(--bg);border-radius:12px;padding:12px;margin:10px 0}
+.dlg .what b{font-size:18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+</style>
+<div class="ov hidden" id="ov" role="dialog" aria-modal="true"><div class="dlg" id="dlg"></div></div>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const UNIT = { hours: "小時", stored: "元", coupon: "張", other: "" };
+const COLORS = ["#a3161e", "#d9822b", "#1d7a55", "#1d4f91", "#7b3fa0", "#b8860b", "#2a8a8a", "#c2185b"];
+const ST_LABEL = { lose: "未自摸", won: "中獎・未申請", requested: "待發放", granted: "已發放", void: "已作廢" };
+let store, cfg, draws = [], stats = {}, filter = "requested", lastReq = null, editPrizes = [];
+
+const p2 = n => String(n).padStart(2, "0");
+const fmtT = ms => { if (!ms) return ""; const d = new Date(ms); return `${d.getMonth()+1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const prizeDetail = d => d.prizeType ? `${Store.TYPE_LABEL[d.prizeType] || ""} ${d.prizeValue ?? ""}${UNIT[d.prizeType] || ""}` : "";
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.add("hidden"), 2600); }
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.frequency.value = 1320; }, 120); setTimeout(() => { o.stop(); a.close(); }, 260); } catch (e) {} }
+
+/* ---------- 登入 ---------- */
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("#loginMsg").textContent = "";
+  try { await store.login(window.APP_CONFIG.adminEmail, $("#pw").value); $("#pw").value = ""; }
+  catch (x) { $("#loginMsg").textContent = "密碼錯誤"; }
+});
+$("#logout").onclick = () => store.logout();
+
+/* ---------- 分頁 ---------- */
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x === t ? "true" : "false"));
+  ["redeem", "prizes", "event"].forEach(k => $("#tab-" + k).classList.toggle("hidden", k !== t.dataset.t));
+});
+
+/* ---------- 兌換處理 ---------- */
+function counts() {
+  const c = { requested: 0, won: 0, granted: 0, void: 0, lose: 0 };
+  draws.forEach(d => c[d.status] = (c[d.status] || 0) + 1);
+  return c;
+}
+function renderKpis() {
+  const c = counts(), all = draws.length, win = all - c.lose;
+  $("#kReq").textContent = c.requested; $("#kAll").textContent = all; $("#kWin").textContent = win;
+  $("#kRate").textContent = all ? (win / all * 100).toFixed(1) + "%" : "–"; $("#kDone").textContent = c.granted;
+  document.title = (c.requested ? `(${c.requested}) ` : "") + "抽獎後台";
+  if (lastReq !== null && c.requested > lastReq) { beep(); toast("有新的兌換申請"); }
+  lastReq = c.requested;
+}
+function renderChips() {
+  const c = counts();
+  const defs = [["requested", "待發放", c.requested], ["won", "中獎未申請", c.won], ["granted", "已發放", c.granted], ["void", "已作廢", c.void], ["winners", "全部中獎", draws.length - c.lose], ["all", "全部紀錄", draws.length]];
+  $("#chips").innerHTML = defs.map(([k, l, n]) => `<button class="chip" data-f="${k}" aria-pressed="${filter === k}">${l}<b>${n}</b></button>`).join("");
+}
+$("#chips").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; filter = b.dataset.f; renderChips(); renderRows(); });
+$("#q").addEventListener("input", () => renderRows());
+function visible() {
+  const q = $("#q").value.trim().toUpperCase();
+  return draws.filter(d => filter === "all" || (filter === "winners" ? d.status !== "lose" : d.status === filter))
+    .filter(d => !q || d.order5.includes(q) || d.phone.includes(q));
+}
+function renderRows() {
+  const list = visible();
+  if (!list.length) { $("#rows").innerHTML = `<tr><td colspan="7" class="empty">${filter === "requested" ? "目前沒有待發放的兌換申請" : "沒有符合的紀錄"}</td></tr>`; return; }
+  $("#rows").innerHTML = list.map(d => {
+    const acts = d.status === "requested" || d.status === "won"
+      ? `<button class="btn ok" data-a="grant" data-id="${esc(d.id)}">已發放</button><button class="btn" data-a="void" data-id="${esc(d.id)}">作廢</button>`
+      : d.status === "granted" || d.status === "void" ? `<button class="btn" data-a="undo" data-id="${esc(d.id)}">改回待發放</button>` : "";
+    const when = d.status === "requested" ? `申請 ${fmtT(d.requestedAt)}` : d.status === "granted" ? `發放 ${fmtT(d.grantedAt)}` : d.status === "void" ? `作廢 ${fmtT(d.voidedAt)}` : "";
+    return `<tr><td class="n">${fmtT(d.createdAt)}</td><td class="n"><b>${esc(d.order5)}</b></td><td class="n">${esc(d.phone)}</td><td>${esc(d.room)}</td>
+      <td>${d.status === "lose" ? '<span class="note">未自摸</span>' : `<div class="pn">${esc(d.prizeName)}</div><div class="note">${esc(prizeDetail(d))}</div>`}</td>
+      <td><span class="st ${esc(d.status)}">${ST_LABEL[d.status] || esc(d.status)}</span>${when ? `<div class="note">${when}</div>` : ""}${d.adminNote ? `<div class="note">備註：${esc(d.adminNote)}</div>` : ""}</td>
+      <td><div class="acts">${acts}</div></td></tr>`;
+  }).join("");
+}
+$("#rows").addEventListener("click", e => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const d = draws.find(x => x.id === b.dataset.id); if (!d) return;
+  if (b.dataset.a === "undo") return act(d, { status: "requested", adminNote: "" }, "已改回待發放");
+  const grant = b.dataset.a === "grant";
+  $("#dlg").innerHTML = `<h3>${grant ? "確認已發放" : "作廢這筆中獎"}</h3>
+    <div class="what">會員電話 <b>${esc(d.phone)}</b><br>訂單後五碼 <b>${esc(d.order5)}</b>・包廂 ${esc(d.room)}<br>獎品 <b>${esc(d.prizeName)}</b> <span class="note">${esc(prizeDetail(d))}</span></div>
+    <p class="hint">${grant ? "請先在預約系統核對這張訂單，並把獎品加到這位會員的帳號，完成後再按「已發放」。" : "例如訂單號碼不存在、電話不符、重複參加。客人查詢時會看到「已作廢」。"}</p>
+    <label style="display:block;font-weight:700;margin:12px 0 6px" for="aNote">備註（選填）</label><input class="in" id="aNote" placeholder="${grant ? "例如：已加儲值金" : "作廢原因"}">
+    <div class="savebar"><button class="btn" id="dCancel">取消</button><button class="btn ${grant ? "ok" : "pri"}" id="dOk">${grant ? "已發放" : "確定作廢"}</button></div>`;
+  $("#ov").classList.remove("hidden"); $("#aNote").focus();
+  $("#dCancel").onclick = () => $("#ov").classList.add("hidden");
+  $("#dOk").onclick = () => {
+    const note = $("#aNote").value.trim();
+    $("#ov").classList.add("hidden");
+    act(d, grant ? { status: "granted", grantedAt: "__now", adminNote: note } : { status: "void", voidedAt: "__now", adminNote: note }, grant ? "已標記發放" : "已作廢");
+  };
+});
+async function act(d, patch, msg) {
+  try { await store.updateDraw(d.id, patch); toast(msg); } catch (x) { console.error(x); toast("更新失敗，請確認網路或權限"); }
+}
+function csv() {
+  const head = ["抽獎時間", "後五碼", "電話", "包廂", "結果", "獎品類型", "數值", "狀態", "申請時間", "發放時間", "備註"];
+  const rows = visible().map(d => [fmtT(d.createdAt), d.order5, "'" + d.phone, d.room, d.prizeName || "未自摸", Store.TYPE_LABEL[d.prizeType] || "", d.prizeValue ?? "", ST_LABEL[d.status], fmtT(d.requestedAt), fmtT(d.grantedAt), d.adminNote || ""]);
+  return [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+}
+$("#copyCsv").onclick = async () => { try { await navigator.clipboard.writeText(csv()); toast("已複製，可貼到 Excel / Google 試算表"); } catch (e) { toast("無法複製，請改用下載"); } };
+$("#dlCsv").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv()], { type: "text/csv" })); a.download = "周年慶抽獎紀錄.csv"; document.body.appendChild(a); a.click(); a.remove(); };
+
+/* ---------- 獎品與機率 ---------- */
+function loadPrizeEditor() { editPrizes = Store.sortedPrizes(cfg).map(p => ({ ...p })); renderPrizeRows(); renderMix(); }
+function renderPrizeRows() {
+  $("#prows").innerHTML = editPrizes.map((p, i) => `<tr data-i="${i}">
+    <td><input class="in" data-k="name" value="${esc(p.name)}" aria-label="獎品名稱"></td>
+    <td><select class="in" data-k="type" aria-label="類型">${Object.entries(Store.TYPE_LABEL).map(([k, l]) => `<option value="${k}" ${p.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+    <td><span class="unit"><input class="in num" data-k="value" type="number" min="0" step="any" value="${esc(p.value)}" aria-label="數值"><span>${UNIT[p.type] || ""}</span></span></td>
+    <td><input class="in num" data-k="rate" type="number" min="0" max="100" step="0.1" value="${esc(p.rate)}" aria-label="中獎率"></td>
+    <td><input class="in num" data-k="stock" type="number" min="0" step="1" value="${esc(p.stock || 0)}" aria-label="限量"></td>
+    <td class="n">${stats[p.id] || 0}${p.stock ? ` / ${p.stock}` : ""}</td>
+    <td><button class="btn" data-del="${i}" aria-label="刪除">刪除</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">還沒有獎品，按「新增獎品」</td></tr>`;
+}
+function renderSent() {
+  document.querySelectorAll("#prows tr[data-i]").forEach(tr => { const p = editPrizes[+tr.dataset.i]; if (p) tr.children[5].textContent = (stats[p.id] || 0) + (p.stock ? ` / ${p.stock}` : ""); });
+}
+$("#prows").addEventListener("input", e => {
+  const tr = e.target.closest("tr"), k = e.target.dataset.k; if (!tr || !k) return;
+  const p = editPrizes[+tr.dataset.i];
+  p[k] = ["value", "rate", "stock"].includes(k) ? (e.target.value === "" ? 0 : Number(e.target.value)) : e.target.value;
+  if (k === "type") tr.querySelector(".unit span").textContent = UNIT[p.type] || "";
+  renderMix();
+});
+$("#prows").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; editPrizes.splice(+b.dataset.del, 1); renderPrizeRows(); renderMix(); });
+$("#addPrize").onclick = () => { editPrizes.push({ id: "p" + Date.now().toString(36), name: "新獎品", type: "coupon", value: 1, rate: 5, stock: 0 }); renderPrizeRows(); renderMix(); };
+$("#estN").addEventListener("input", renderMix);
+function renderMix() {
+  const total = editPrizes.reduce((s, p) => s + (Number(p.rate) || 0), 0);
+  const lose = Math.max(0, 100 - total);
+  $("#mixTitle").textContent = `自摸率 ${+total.toFixed(2)}%・未自摸 ${+lose.toFixed(2)}%`;
+  $("#mix").innerHTML = editPrizes.map((p, i) => `<div style="width:${Math.min(100, p.rate)}%;background:${COLORS[i % COLORS.length]}">${p.rate >= 6 ? esc(p.rate) + "%" : ""}</div>`).join("") + `<div style="flex:1;background:light-dark(#d9cdb8,#4a3a33);color:var(--ink)">${lose >= 10 ? "未自摸" : ""}</div>`;
+  $("#legend").innerHTML = editPrizes.map((p, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(p.name)} ${esc(p.rate)}%</span>`).join("");
+  const w = $("#mixWarn");
+  if (total > 100) { w.textContent = `中獎率加起來是 ${+total.toFixed(2)}%，超過 100%，最後幾項獎品抽不到。請調低。`; w.classList.remove("hidden"); } else w.classList.add("hidden");
+  const n = Number($("#estN").value) || 0, sum = { hours: 0, stored: 0, coupon: 0, other: 0 }, people = {};
+  editPrizes.forEach(p => { let k = n * (p.rate || 0) / 100; if (p.stock) k = Math.min(k, p.stock); sum[p.type] += k * (Number(p.value) || 0); people[p.type] = (people[p.type] || 0) + k; });
+  const winners = Object.values(people).reduce((a, b) => a + b, 0);
+  $("#est").innerHTML = `<div>中獎人數<b>${Math.round(winners)} 人</b></div><div>贈送時數<b>${Math.round(sum.hours)} 小時</b></div><div>儲值金<b>$${Math.round(sum.stored).toLocaleString()}</b></div><div>續時券<b>${Math.round(sum.coupon)} 張</b></div>`;
+}
+$("#savePrizes").onclick = async () => {
+  const total = editPrizes.reduce((s, p) => s + (Number(p.rate) || 0), 0);
+  if (total > 100) return toast("中獎率總和超過 100%，請先調整");
+  if (editPrizes.some(p => !String(p.name).trim())) return toast("每個獎品都要有名稱");
+  const prizes = {};
+  editPrizes.forEach((p, i) => prizes[p.id] = { name: String(p.name).trim(), type: p.type, value: Number(p.value) || 0, rate: Number(p.rate) || 0, stock: Math.max(0, Math.floor(Number(p.stock) || 0)), sort: i + 1 });
+  await saveCfg({ ...cfg, prizes }, "獎品設定已儲存");
+};
+
+/* ---------- 活動設定 ---------- */
+function loadEventForm() {
+  $("#eTitle").value = cfg.title || ""; $("#eSub").value = cfg.subtitle || "";
+  $("#eStart").value = toLocalInput(cfg.startAt); $("#eEnd").value = toLocalInput(cfg.endAt);
+  document.querySelectorAll("input[name=mode]").forEach(r => r.checked = r.value === (cfg.mode || "auto"));
+  $("#eRooms").value = (cfg.rooms || []).join(" "); $("#eNote").value = cfg.redeemNote || "";
+}
+$("#saveEvent").onclick = async () => {
+  const s = new Date($("#eStart").value).getTime(), e = new Date($("#eEnd").value).getTime();
+  if (!s || !e || e <= s) return toast("請確認開始與結束時間");
+  const rooms = $("#eRooms").value.split(/[\s,，、]+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
+  if (!rooms.length) return toast("至少要有一個包廂");
+  if (rooms.some(r => r.length > 10)) return toast("包廂名稱請在 10 個字以內");
+  const mode = (document.querySelector("input[name=mode]:checked") || {}).value || "auto";
+  await saveCfg({ ...cfg, title: $("#eTitle").value.trim(), subtitle: $("#eSub").value.trim(), startAt: s, endAt: e, mode, rooms, redeemNote: $("#eNote").value.trim() }, "活動設定已儲存");
+};
+$("#resetBtn").onclick = async () => {
+  if ($("#resetTxt").value.trim() !== "清除") return toast("請先輸入「清除」兩個字");
+  try { await store.resetAll(); $("#resetTxt").value = ""; toast("抽獎紀錄已全部清除"); } catch (x) { console.error(x); toast("清除失敗"); }
+};
+async function saveCfg(next, msg) {
+  try { await store.saveConfig(next); cfg = await store.getConfig(); loadPrizeEditor(); loadEventForm(); renderBanner(); toast(msg); }
+  catch (x) { console.error(x); toast("儲存失敗：請確認這個帳號在管理員名單內"); }
+}
+function renderBanner() {
+  $("#hTitle").textContent = (cfg.title || "周年慶") + "・抽獎後台";
+  const open = Store.isOpen(cfg);
+  $("#modeBadge").textContent = (store.mode === "demo" ? "示範模式・" : "") + (cfg._unsaved ? "尚未儲存設定" : open ? "抽獎開放中" : "抽獎未開放");
+}
+
+/* ---------- 啟動 ---------- */
+let unsub = [];
+(async () => {
+  store = await Store.get();
+  if (store.mode === "demo") document.querySelector('a[href="index.html"]').removeAttribute("target");
+  store.onAuth(async user => {
+    unsub.forEach(f => f && f()); unsub = [];
+    $("#loginView").classList.toggle("hidden", !!user);
+    $("#appView").classList.toggle("hidden", !user);
+    $("#logout").classList.toggle("hidden", !user);
+    if (!user) return;
+    cfg = await store.getConfig();
+    renderBanner(); loadPrizeEditor(); loadEventForm();
+    if (cfg._unsaved) toast("請先到「活動設定」或「獎品與機率」按儲存，抽獎頁才會生效");
+    unsub.push(store.watchDraws(list => { draws = list; renderKpis(); renderChips(); renderRows(); }));
+    unsub.push(store.watchStats(s => { stats = s; renderSent(); }));
+  });
+})();
+}
+</script>
+</body>
+</html>
