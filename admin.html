@@ -36,6 +36,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{background:var(--red);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .top h1{font:900 20px/1.2 "Noto Serif TC",serif;margin:0}
 .badge{font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.2)}
+.badge:empty{display:none}
 .top .sp{flex:1}
 .top .btn{height:36px;background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
 main{max-width:1100px;margin:0 auto;padding:18px max(3vw,14px) 60px}
@@ -151,9 +152,9 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
   </div>
   <div class="panel">
     <h3>成本預估</h3>
-    <div class="unit">若有 <input class="in num" id="estN" type="number" min="0" value="300" style="width:100px"> 人參加，大約會送出：</div>
+    <div class="unit" style="flex-wrap:wrap">若有 <input class="in num" id="estN" type="number" min="0" value="300" style="width:100px"> 人參加，平均訂單 $<input class="in num" id="estAvg" type="number" min="0" value="600" style="width:100px">，大約會送出：</div>
     <div class="est" id="est"></div>
-    <p class="hint">依目前設定的中獎率估算，限量獎品以上限計。</p>
+    <p class="hint">依目前設定的中獎率估算，限量獎品以上限計；免單以平均訂單金額估算。</p>
   </div>
 </section>
 
@@ -211,7 +212,7 @@ textarea.in{height:80px;padding:10px;resize:vertical}
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const UNIT = { hours: "小時", stored: "元", coupon: "張", other: "" };
+const UNIT = { free: "元上限", hours: "小時", stored: "元", coupon: "張", other: "" };
 const COLORS = ["#a3161e", "#d9822b", "#1d7a55", "#1d4f91", "#7b3fa0", "#b8860b", "#2a8a8a", "#c2185b"];
 const ST_LABEL = { lose: "未自摸", won: "中獎・未申請", requested: "待發放", granted: "已發放", void: "已作廢" };
 let store, cfg, draws = [], stats = {}, filter = "requested", lastReq = null, editPrizes = [];
@@ -219,7 +220,9 @@ let store, cfg, draws = [], stats = {}, filter = "requested", lastReq = null, ed
 const p2 = n => String(n).padStart(2, "0");
 const fmtT = ms => { if (!ms) return ""; const d = new Date(ms); return `${d.getMonth()+1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-const prizeDetail = d => d.prizeType ? `${Store.TYPE_LABEL[d.prizeType] || ""} ${d.prizeValue ?? ""}${UNIT[d.prizeType] || ""}` : "";
+const prizeDetail = d => !d.prizeType ? "" : d.prizeType === "free"
+  ? `免單：依訂單金額儲值${d.prizeValue ? `（上限 $${d.prizeValue}）` : ""}`
+  : `${Store.TYPE_LABEL[d.prizeType] || ""} ${d.prizeValue ?? ""}${UNIT[d.prizeType] || ""}`;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.add("hidden"), 2600); }
 function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.frequency.value = 1320; }, 120); setTimeout(() => { o.stop(); a.close(); }, 260); } catch (e) {} }
 
@@ -284,7 +287,7 @@ $("#rows").addEventListener("click", e => {
   const grant = b.dataset.a === "grant";
   $("#dlg").innerHTML = `<h3>${grant ? "確認已發放" : "作廢這筆中獎"}</h3>
     <div class="what">會員電話 <b>${esc(d.phone)}</b><br>訂單後五碼 <b>${esc(d.order5)}</b>・包廂 ${esc(d.room)}<br>獎品 <b>${esc(d.prizeName)}</b> <span class="note">${esc(prizeDetail(d))}</span></div>
-    <p class="hint">${grant ? "請先在預約系統核對這張訂單，並把獎品加到這位會員的帳號，完成後再按「已發放」。" : "例如訂單號碼不存在、電話不符、重複參加。客人查詢時會看到「已作廢」。"}</p>
+    <p class="hint">${grant ? (d.prizeType === "free" ? "請先在 ONE GAME 找到這張訂單，依訂單金額儲值同等儲值金，完成後在備註寫下金額再按「已發放」。" : "請先在 ONE GAME 核對這張訂單，並把獎品加到這位會員的帳號，完成後再按「已發放」。") : "例如訂單號碼不存在、電話不符、重複參加。客人查詢時會看到「已作廢」。"}</p>
     <label style="display:block;font-weight:700;margin:12px 0 6px" for="aNote">備註（選填）</label><input class="in" id="aNote" placeholder="${grant ? "例如：已加儲值金" : "作廢原因"}">
     <div class="savebar"><button class="btn" id="dCancel">取消</button><button class="btn ${grant ? "ok" : "pri"}" id="dOk">${grant ? "已發放" : "確定作廢"}</button></div>`;
   $("#ov").classList.remove("hidden"); $("#aNote").focus();
@@ -331,6 +334,7 @@ $("#prows").addEventListener("input", e => {
 $("#prows").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; editPrizes.splice(+b.dataset.del, 1); renderPrizeRows(); renderMix(); });
 $("#addPrize").onclick = () => { editPrizes.push({ id: "p" + Date.now().toString(36), name: "新獎品", type: "coupon", value: 1, rate: 5, stock: 0 }); renderPrizeRows(); renderMix(); };
 $("#estN").addEventListener("input", renderMix);
+$("#estAvg").addEventListener("input", renderMix);
 function renderMix() {
   const total = editPrizes.reduce((s, p) => s + (Number(p.rate) || 0), 0);
   const lose = Math.max(0, 100 - total);
@@ -339,10 +343,10 @@ function renderMix() {
   $("#legend").innerHTML = editPrizes.map((p, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(p.name)} ${esc(p.rate)}%</span>`).join("");
   const w = $("#mixWarn");
   if (total > 100) { w.textContent = `中獎率加起來是 ${+total.toFixed(2)}%，超過 100%，最後幾項獎品抽不到。請調低。`; w.classList.remove("hidden"); } else w.classList.add("hidden");
-  const n = Number($("#estN").value) || 0, sum = { hours: 0, stored: 0, coupon: 0, other: 0 }, people = {};
-  editPrizes.forEach(p => { let k = n * (p.rate || 0) / 100; if (p.stock) k = Math.min(k, p.stock); sum[p.type] += k * (Number(p.value) || 0); people[p.type] = (people[p.type] || 0) + k; });
+  const n = Number($("#estN").value) || 0, avg = Number($("#estAvg").value) || 0, sum = { free: 0, hours: 0, stored: 0, coupon: 0, other: 0 }, people = {};
+  editPrizes.forEach(p => { let k = n * (p.rate || 0) / 100; if (p.stock) k = Math.min(k, p.stock); const per = p.type === "free" ? (p.value ? Math.min(avg, p.value) : avg) : (Number(p.value) || 0); sum[p.type] += k * per; people[p.type] = (people[p.type] || 0) + k; });
   const winners = Object.values(people).reduce((a, b) => a + b, 0);
-  $("#est").innerHTML = `<div>中獎人數<b>${Math.round(winners)} 人</b></div><div>贈送時數<b>${Math.round(sum.hours)} 小時</b></div><div>儲值金<b>$${Math.round(sum.stored).toLocaleString()}</b></div><div>續時券<b>${Math.round(sum.coupon)} 張</b></div>`;
+  $("#est").innerHTML = `<div>中獎人數<b>${Math.round(winners)} 人</b></div>${sum.hours ? `<div>贈送時數<b>${Math.round(sum.hours)} 小時</b></div>` : ""}<div>儲值金<b>$${Math.round(sum.stored).toLocaleString()}</b></div><div>免單儲值<b>$${Math.round(sum.free).toLocaleString()}</b></div><div>續時券<b>${Math.round(sum.coupon)} 張</b></div>`;
 }
 $("#savePrizes").onclick = async () => {
   const total = editPrizes.reduce((s, p) => s + (Number(p.rate) || 0), 0);
