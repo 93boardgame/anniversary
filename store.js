@@ -12,12 +12,12 @@
     redeemNote: "店家會在 24 小時內把獎品發放到您的會員帳號，可在 App 內查看。",
     prizes: {
       p1: { name: "儲值金 $500", type: "stored", value: 500, rate: 2, stock: 3, sort: 1 },
-      p2: { name: "贈送 1 小時", type: "hours", value: 1, rate: 10, stock: 0, sort: 2 },
+      p2: { name: "免單（等額儲值金）", type: "free", value: 0, rate: 3, stock: 5, sort: 2 },
       p3: { name: "儲值金 $100", type: "stored", value: 100, rate: 8, stock: 0, sort: 3 },
-      p4: { name: "續時券 1 張", type: "coupon", value: 1, rate: 15, stock: 0, sort: 4 }
+      p4: { name: "續時券 1 小時", type: "coupon", value: 1, rate: 20, stock: 0, sort: 4 }
     }
   };
-  const TYPE_LABEL = { hours: "贈送時數", stored: "儲值金", coupon: "續時券", other: "其他" };
+  const TYPE_LABEL = { free: "免單", stored: "儲值金", coupon: "續時券", hours: "贈送時數", other: "其他" };
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function sortedPrizes(cfg) {
