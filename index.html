@@ -58,7 +58,13 @@ h1{font:900 clamp(34px,9vw,48px)/1.05 var(--serif);margin:0;color:var(--gold2);t
 label.f{display:block;font-weight:700;font-size:15px;margin:14px 0 6px}
 .in{width:100%;height:52px;border:2px solid #e3d6bd;border-radius:12px;padding:0 14px;font-size:20px;letter-spacing:.12em;background:#fff;color:var(--ink)}
 .in:focus{outline:none;border-color:var(--red2);box-shadow:0 0 0 3px rgba(163,22,30,.15)}
-.rooms{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.stores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.store{min-height:48px;border:2px solid #e3d6bd;border-radius:12px;background:#fff;color:var(--ink);font-weight:700;font-size:15px;cursor:pointer;padding:6px 2px;line-height:1.25;white-space:nowrap;letter-spacing:-.02em}
+.store[aria-pressed=true]{border-color:var(--red2);background:#a3161e;color:#fff}
+.store:focus-visible{outline:3px solid var(--red2);outline-offset:2px}
+.rooms{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 8px}
+.room .rc{display:block;margin-top:12px;font-size:12px;font-weight:700;color:#6b5546;white-space:nowrap}
+.rooms-empty{grid-column:1/-1;font-size:14px;color:#8a7362;padding:6px 0}
 .room{border:0;background:none;padding:0 0 10px;cursor:pointer;min-height:44px}
 .room .t{--tw:48px;transition:transform .15s}
 .room.txt{background:#fff;border:2px solid #e3d6bd;border-radius:10px;font:900 20px var(--serif);color:var(--ink);padding:10px 0}
@@ -77,12 +83,14 @@ label.f{display:block;font-weight:700;font-size:15px;margin:14px 0 6px}
   <p class="lead">填好訂單資料，摸到胡的那張就是<b>自摸中獎</b>！每張訂單限抽一次。</p>
   <div class="closed hidden" id="closedMsg"></div>
   <form id="form" novalidate>
+    <label class="f" id="storeLbl">消費店家</label>
+    <div class="stores" id="stores" role="group" aria-labelledby="storeLbl"></div>
     <label class="f" for="order5">訂單編號後五碼</label>
     <input class="in" id="order5" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="例如 38271">
     <label class="f" for="phone">會員電話</label>
     <input class="in" id="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="09xxxxxxxx">
-    <label class="f" id="roomLbl">包廂名稱</label>
-    <div class="rooms" id="rooms" role="group" aria-labelledby="roomLbl"></div>
+    <label class="f" id="roomLbl">包廂</label>
+    <div class="rooms" id="rooms" role="group" aria-labelledby="roomLbl"><div class="rooms-empty">請先選擇店家</div></div>
     <p class="err" id="err" role="alert"></p>
     <button class="go" id="goBtn" type="submit">上桌摸牌</button>
   </form>
@@ -143,13 +151,14 @@ label.f{display:block;font-weight:700;font-size:15px;margin:14px 0 6px}
 .plist li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08)}
 .tag{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--gold);color:#5a0a0f}
 .plist .nm{font-weight:700}
+.plist li.ph{background:none;padding:8px 2px 0;font-weight:900;color:var(--gold2);font-size:15px}
 .plist .lim{margin-left:auto;font-size:13px;color:#ffd3c8;white-space:nowrap}
 .rule{margin:12px 0 0;font-size:13px;color:#ffd8cc;line-height:1.7}
 </style>
 <section class="prizes">
   <h3>本週獎品</h3>
   <ul class="plist" id="plist"></ul>
-  <p class="rule">每張訂單限抽一次，以訂單後五碼＋會員電話為準。中獎後按「立即兌換」，店家核對訂單後會把時數、儲值金或續時券發放到您的會員帳號；訂單資料不符者，中獎將作廢。</p>
+  <p class="rule">每張訂單限抽一次，以消費店家＋訂單後五碼＋會員電話為準。中獎後按「立即兌換」，店家核對訂單後會把獎品發放到您的會員帳號；訂單資料不符者，中獎將作廢。</p>
 </section>
 </div>
 
@@ -212,6 +221,7 @@ function stick(x, y, h, c) {
 function face(c) {
   const T = (t, y, s, col) => `<text x="30" y="${y}" font-size="${s}" text-anchor="middle" fill="${col}" font-family="Noto Serif TC,serif" font-weight="900">${t}</text>`;
   let g = "";
+  if (c.startsWith("T:")) return `<svg viewBox="0 0 60 80" aria-hidden="true">${T(c.slice(2), 56, 42, R)}</svg>`;
   if (HON[c]) {
     if (c === "P") g = `<rect x="11" y="12" width="38" height="56" rx="4" fill="none" stroke="${B}" stroke-width="4"/><rect x="17" y="18" width="26" height="44" rx="2" fill="none" stroke="${B}" stroke-width="1.5"/>`;
     else g = T(HON[c], 57, 44, c === "C" ? R : c === "F" ? G : "#1b2340");
@@ -275,19 +285,42 @@ $("#fan").innerHTML = ["C", "F", "P"].map(c => tile(c)).join("");
 }
 $("#wall").innerHTML = Array.from({ length: 14 }, () => '<div class="bk"></div>').join("");
 
+function roomCode(r) {
+  if (ROOM_CODE[r]) return ROOM_CODE[r];
+  let m = r.match(/^(?:VIP\s*)?([一二三四五六七八九])筒$/); if (m) return "p" + (CN.indexOf(m[1]) + 1);
+  m = r.match(/^([1-9])條$/); if (m) return "s" + m[1];
+  if ([...r].length === 1) return "T:" + r;
+  return null;
+}
+const storeName = id => (Store.storeById(cfg, id) || {}).name || "";
+function renderStores() {
+  $("#stores").innerHTML = Store.storesOf(cfg).map(s => `<button type="button" class="store" aria-pressed="${me.store === s.id}" data-s="${esc(s.id)}">${esc(s.name)}</button>`).join("");
+}
 function renderRooms() {
-  $("#rooms").innerHTML = (cfg.rooms || []).map(r => {
-    const code = ROOM_CODE[r];
-    return code ? `<button type="button" class="room" aria-pressed="false" aria-label="${esc(r)}" data-r="${esc(r)}">${tile(code)}</button>`
-                : `<button type="button" class="room txt" aria-pressed="false" data-r="${esc(r)}">${esc(r)}</button>`;
+  const st = Store.storeById(cfg, me.store);
+  if (!st) { $("#rooms").innerHTML = '<div class="rooms-empty">請先選擇店家</div>'; return; }
+  const main = st.pool === "main";
+  $("#rooms").innerHTML = (st.rooms || []).map(r => {
+    const code = roomCode(r);
+    const cap = main || code === "T:" + r ? "" : `<span class="rc">${esc(r)}</span>`;
+    return code ? `<button type="button" class="room" aria-pressed="${me.room === r}" aria-label="${esc(r)}" data-r="${esc(r)}">${tile(code)}${cap}</button>`
+                : `<button type="button" class="room txt" aria-pressed="${me.room === r}" data-r="${esc(r)}">${esc(r)}</button>`;
+  }).join("");
+}
+let lastStats = {};
+function prizeItems(list, stats) {
+  return list.map(p => {
+    const left = p.stock ? Math.max(0, p.stock - (stats[p.id] || 0)) : null;
+    return `<li><span class="tag">${esc(Store.TYPE_LABEL[p.type] || "好禮")}</span><span class="nm">${esc(p.name)}</span>${p.stock ? `<span class="lim">限量 ${p.stock} 名${left === 0 ? "・已送完" : ""}</span>` : ""}</li>`;
   }).join("");
 }
 function renderPrizes(stats) {
-  const list = Store.sortedPrizes(cfg);
-  $("#plist").innerHTML = list.map(p => {
-    const left = p.stock ? Math.max(0, p.stock - (stats[p.id] || 0)) : null;
-    return `<li><span class="tag">${esc(Store.TYPE_LABEL[p.type] || "好禮")}</span><span class="nm">${esc(p.name)}</span>${p.stock ? `<span class="lim">限量 ${p.stock} 名${left === 0 ? "・已送完" : ""}</span>` : ""}</li>`;
-  }).join("") || "<li>獎品準備中</li>";
+  lastStats = stats || lastStats;
+  const st = Store.storeById(cfg, me.store);
+  const sisters = Store.storesOf(cfg).filter(s => s.pool === "sister").map(s => s.name.replace(/店$/, "")).join("・");
+  const groups = st ? [[st.pool === "main" ? st.name + "好禮" : "姊妹店同慶好禮", Store.sortedPrizes(cfg, st.id)]]
+    : [["桃園闆娘店", Store.sortedPool(cfg.prizes)], [`姊妹店同慶（${sisters}）`, Store.sortedPool(cfg.sisterPrizes)]];
+  $("#plist").innerHTML = groups.filter(g => g[1].length).map(([h, list]) => `<li class="ph">${esc(h)}</li>${prizeItems(list, lastStats)}`).join("") || "<li>獎品準備中</li>";
 }
 function renderHeader() {
   $("#title").textContent = cfg.title || "闆娘店 周年慶";
@@ -303,6 +336,11 @@ function renderHeader() {
   msg.classList.remove("hidden");
 }
 
+$("#stores").addEventListener("click", e => {
+  const b = e.target.closest(".store"); if (!b) return;
+  if (me.store !== b.dataset.s) me.room = null;
+  me.store = b.dataset.s; renderStores(); renderRooms(); renderPrizes();
+});
 $("#rooms").addEventListener("click", e => {
   const b = e.target.closest(".room"); if (!b) return;
   document.querySelectorAll(".room").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
@@ -317,12 +355,13 @@ $("#form").addEventListener("submit", async e => {
   const order5 = $("#order5").value.trim(), phone = $("#phone").value.trim();
   if (!/^[A-Z0-9]{5}$/.test(order5)) return err.textContent = "請輸入訂單編號最後 5 碼";
   if (!/^09\d{8}$/.test(phone)) return err.textContent = "會員電話請輸入 09 開頭的 10 碼手機號碼";
+  if (!me.store) return err.textContent = "請點選消費的店家";
   if (!me.room) return err.textContent = "請點選您的包廂";
   const btn = $("#goBtn"); btn.disabled = true; btn.textContent = "查詢中…";
   try {
     cfg = await store.getConfig(); renderHeader();
     Object.assign(me, { order5, phone });
-    const prev = await store.lookup(order5, phone);
+    const prev = await store.lookup(me.store, order5, phone);
     if (prev) { current = prev; showResult(prev, true); return; }
     if (!Store.isOpen(cfg)) return err.textContent = "目前不在抽獎時間內";
     if (cfg._unsaved && store.mode === "live") return err.textContent = "活動尚未設定完成，請稍後再試";
@@ -334,7 +373,7 @@ $("#form").addEventListener("submit", async e => {
 function openTable() {
   $("#formView").classList.add("hidden");
   $("#tableView").classList.remove("hidden");
-  $("#whoRoom").textContent = me.room;
+  $("#whoRoom").textContent = storeName(me.store) + "・" + me.room;
   $("#whoOrder").textContent = "…" + me.order5;
   me.hand = newHand();
   paintHand(me.hand);
@@ -350,7 +389,7 @@ $("#drawBtn").addEventListener("click", async () => {
   let res;
   try {
     cfg = await store.getConfig();
-    res = await store.draw(me.order5, me.phone, me.room, cfg);   // 先存結果，重新整理也不能重抽
+    res = await store.draw(me.store, me.order5, me.phone, me.room, cfg);   // 先存結果，重新整理也不能重抽
   } catch (x) {
     console.error(x);
     $("#cap").textContent = x.message === "USED" ? "這張訂單已經抽過囉，請確認後五碼與電話" : "連線失敗，請再按一次";
@@ -392,7 +431,7 @@ const STATUS_TEXT = {
 function showResult(d, returning) {
   const ov = $("#ov"), box = $("#box");
   ov.classList.remove("hidden");
-  const meta = `訂單 …${esc(d.order5)}・包廂 ${esc(d.room)}${d.createdAt ? "・" + fmtT(d.createdAt) : ""}`;
+  const meta = `${esc(storeName(d.store))}・包廂 ${esc(d.room)}・訂單 …${esc(d.order5)}${d.createdAt ? "・" + fmtT(d.createdAt) : ""}`;
   if (d.status === "lose") {
     box.innerHTML = `<div class="prize"><div class="k">${returning ? "這張訂單已經摸過牌囉" : "這把沒有自摸"}</div><div class="lose">差一點點！</div><p class="meta">${meta}</p><p class="note">感謝您陪闆娘店走過這一年！周年慶期間每張新訂單都能再抽一次，下次一定自摸。</p><button class="ghost" id="closeOv">回首頁</button></div>`;
   } else {
@@ -417,7 +456,7 @@ function bindResult() {
   if (r) r.onclick = async () => {
     r.disabled = true; r.textContent = "送出中…";
     try {
-      await store.requestRedeem(current.id || (current.order5 + "_" + current.phone));
+      await store.requestRedeem(current.id || (current.store + "_" + current.order5 + "_" + current.phone));
       current = { ...current, status: "requested", requestedAt: Date.now() };
       showResult(current, true);
       $("#box .k").textContent = "兌換申請已送出";
@@ -446,11 +485,11 @@ function confetti() {
     store = await Store.get();
     if (store.mode === "demo") $("#demoNote").classList.remove("hidden");
     cfg = await store.getConfig();
-    renderHeader(); renderRooms(); renderPrizes({});
+    renderHeader(); renderStores(); renderRooms(); renderPrizes({});
     store.watchStats && store.watchStats(s => renderPrizes(s));
   } catch (x) {
     console.error(x);
-    cfg = Store.DEFAULT_CFG; renderRooms(); renderPrizes({});
+    cfg = Store.DEFAULT_CFG; renderStores(); renderRooms(); renderPrizes({});
     $("#err").textContent = "連線失敗，請重新整理頁面";
   }
 })();
