@@ -116,12 +116,12 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <section id="tab-redeem">
   <div class="bar" id="chips"></div>
   <div class="bar">
-    <input class="in" id="q" placeholder="搜尋後五碼或電話" aria-label="搜尋">
+    <input class="in" id="q" placeholder="搜尋後五碼、電話或店家" aria-label="搜尋">
     <span class="sp"></span>
     <button class="btn" id="copyCsv">複製 CSV</button>
     <button class="btn" id="dlCsv">下載 CSV</button>
   </div>
-  <div class="tw"><table class="stack"><thead><tr><th>抽獎時間</th><th>後五碼</th><th>會員電話</th><th>包廂</th><th>結果</th><th>狀態</th><th>處理</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="tw"><table class="stack"><thead><tr><th>抽獎時間</th><th>店家</th><th>後五碼</th><th>會員電話</th><th>包廂</th><th>結果</th><th>狀態</th><th>處理</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 
 <style>
@@ -142,6 +142,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .savebar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
 </style>
 <section id="tab-prizes" class="hidden">
+  <div class="bar" id="poolTabs"><button class="chip" data-p="main" aria-pressed="true">闆娘店獎池</button><button class="chip" data-p="sister" aria-pressed="false">姊妹店同慶獎池</button><span class="note" id="poolNote"></span></div>
   <div class="tw"><table class="stack ptab"><thead><tr><th>獎品名稱（客人看到的）</th><th>類型</th><th>數值</th><th>中獎率 %</th><th>限量（0＝不限）</th><th>已送出</th><th></th></tr></thead><tbody id="prows"></tbody></table></div>
   <div class="savebar" style="justify-content:space-between"><button class="btn" id="addPrize">＋ 新增獎品</button><button class="btn pri" id="savePrizes">儲存獎品設定</button></div>
   <div class="panel">
@@ -181,7 +182,7 @@ textarea.in{height:80px;padding:10px;resize:vertical}
           <label><input type="radio" name="mode" value="open"> 測試：立即開放</label>
           <label><input type="radio" name="mode" value="closed"> 暫停抽獎</label>
         </div></div>
-      <div class="full"><label for="eRooms">包廂名稱（用空格或逗號分開）</label><input class="in" id="eRooms"></div>
+      <div class="full" id="eStores"></div>
       <div class="full"><label for="eNote">兌換說明（客人中獎後看到）</label><textarea class="in" id="eNote"></textarea></div>
     </div>
     <div class="savebar"><button class="btn pri" id="saveEvent">儲存活動設定</button></div>
@@ -212,7 +213,8 @@ textarea.in{height:80px;padding:10px;resize:vertical}
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const UNIT = { free: "元上限", hours: "小時", stored: "元", coupon: "張", other: "" };
+const UNIT = { free: "元上限", hours: "小時", stored: "元", coupon: "小時", room: "小時", other: "" };
+const sName = id => (Store.storeById(cfg, id) || {}).name || id || "";
 const COLORS = ["#a3161e", "#d9822b", "#1d7a55", "#1d4f91", "#7b3fa0", "#b8860b", "#2a8a8a", "#c2185b"];
 const ST_LABEL = { lose: "未自摸", won: "中獎・未申請", requested: "待發放", granted: "已發放", void: "已作廢" };
 let store, cfg, draws = [], stats = {}, filter = "requested", lastReq = null, editPrizes = [];
@@ -222,7 +224,7 @@ const fmtT = ms => { if (!ms) return ""; const d = new Date(ms); return `${d.get
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const prizeDetail = d => !d.prizeType ? "" : d.prizeType === "free"
   ? `免單：依訂單金額儲值${d.prizeValue ? `（上限 $${d.prizeValue}）` : ""}`
-  : `${Store.TYPE_LABEL[d.prizeType] || ""} ${d.prizeValue ?? ""}${UNIT[d.prizeType] || ""}`;
+  : `${Store.TYPE_LABEL[d.prizeType] || ""} ${d.prizeValue ?? ""} ${UNIT[d.prizeType] || ""}`;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.add("hidden"), 2600); }
 function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.frequency.value = 1320; }, 120); setTimeout(() => { o.stop(); a.close(); }, 260); } catch (e) {} }
 
@@ -264,18 +266,18 @@ $("#q").addEventListener("input", () => renderRows());
 function visible() {
   const q = $("#q").value.trim().toUpperCase();
   return draws.filter(d => filter === "all" || (filter === "winners" ? d.status !== "lose" : d.status === filter))
-    .filter(d => !q || d.order5.includes(q) || d.phone.includes(q));
+    .filter(d => !q || d.order5.includes(q) || d.phone.includes(q) || sName(d.store).includes(q));
 }
 function renderRows() {
   const list = visible();
-  if (!list.length) { $("#rows").innerHTML = `<tr><td colspan="7" class="empty">${filter === "requested" ? "目前沒有待發放的兌換申請" : "沒有符合的紀錄"}</td></tr>`; return; }
+  if (!list.length) { $("#rows").innerHTML = `<tr><td colspan="8" class="empty">${filter === "requested" ? "目前沒有待發放的兌換申請" : "沒有符合的紀錄"}</td></tr>`; return; }
   $("#rows").innerHTML = list.map(d => {
     const acts = d.status === "requested" || d.status === "won"
       ? `<button class="btn ok" data-a="grant" data-id="${esc(d.id)}">已發放</button><button class="btn" data-a="void" data-id="${esc(d.id)}">作廢</button>`
       : d.status === "granted" || d.status === "void" ? `<button class="btn" data-a="undo" data-id="${esc(d.id)}">改回待發放</button>` : "";
     const when = d.status === "requested" ? `申請 ${fmtT(d.requestedAt)}` : d.status === "granted" ? `發放 ${fmtT(d.grantedAt)}` : d.status === "void" ? `作廢 ${fmtT(d.voidedAt)}` : "";
-    return `<tr><td class="n">${fmtT(d.createdAt)}</td><td class="n"><b>${esc(d.order5)}</b></td><td class="n">${esc(d.phone)}</td><td>${esc(d.room)}</td>
-      <td>${d.status === "lose" ? '<span class="note">未自摸</span>' : `<div class="pn">${esc(d.prizeName)}</div><div class="note">${esc(prizeDetail(d))}</div>`}</td>
+    return `<tr><td class="n">${fmtT(d.createdAt)}</td><td>${esc(sName(d.store))}</td><td class="n"><b>${esc(d.order5)}</b></td><td class="n">${esc(d.phone)}</td><td>${esc(d.room)}</td>
+      <td>${d.status === "lose" ? '<span class="note">未自摸</span>' : `<div class="pn">${esc(d.prizeName)}</div>${prizeDetail(d) && prizeDetail(d) !== d.prizeName ? `<div class="note">${esc(prizeDetail(d))}</div>` : ""}`}</td>
       <td><span class="st ${esc(d.status)}">${ST_LABEL[d.status] || esc(d.status)}</span>${when ? `<div class="note">${when}</div>` : ""}${d.adminNote ? `<div class="note">備註：${esc(d.adminNote)}</div>` : ""}</td>
       <td><div class="acts">${acts}</div></td></tr>`;
   }).join("");
@@ -286,8 +288,8 @@ $("#rows").addEventListener("click", e => {
   if (b.dataset.a === "undo") return act(d, { status: "requested", adminNote: "" }, "已改回待發放");
   const grant = b.dataset.a === "grant";
   $("#dlg").innerHTML = `<h3>${grant ? "確認已發放" : "作廢這筆中獎"}</h3>
-    <div class="what">會員電話 <b>${esc(d.phone)}</b><br>訂單後五碼 <b>${esc(d.order5)}</b>・包廂 ${esc(d.room)}<br>獎品 <b>${esc(d.prizeName)}</b> <span class="note">${esc(prizeDetail(d))}</span></div>
-    <p class="hint">${grant ? (d.prizeType === "free" ? "請先在 ONE GAME 找到這張訂單，依訂單金額儲值同等儲值金，完成後在備註寫下金額再按「已發放」。" : "請先在 ONE GAME 核對這張訂單，並把獎品加到這位會員的帳號，完成後再按「已發放」。") : "例如訂單號碼不存在、電話不符、重複參加。客人查詢時會看到「已作廢」。"}</p>
+    <div class="what">店家 <b>${esc(sName(d.store))}</b>・包廂 ${esc(d.room)}<br>會員電話 <b>${esc(d.phone)}</b><br>訂單後五碼 <b>${esc(d.order5)}</b><br>獎品 <b>${esc(d.prizeName)}</b> <span class="note">${esc(prizeDetail(d))}</span></div>
+    <p class="hint">${grant ? (d.prizeType === "free" ? "請先在 ONE GAME 找到這張訂單，依訂單金額儲值同等儲值金，完成後在備註寫下金額再按「已發放」。" : d.prizeType === "room" ? "請先在 ONE GAME 核對這張訂單，再到會員詳情「發放卡券」發周年慶免費包廂券，完成後按「已發放」。" : "請先在 ONE GAME 核對這張訂單，並把獎品加到這位會員的帳號，完成後再按「已發放」。") : "例如訂單號碼不存在、電話不符、重複參加。客人查詢時會看到「已作廢」。"}</p>
     <label style="display:block;font-weight:700;margin:12px 0 6px" for="aNote">備註（選填）</label><input class="in" id="aNote" placeholder="${grant ? "例如：已加儲值金" : "作廢原因"}">
     <div class="savebar"><button class="btn" id="dCancel">取消</button><button class="btn ${grant ? "ok" : "pri"}" id="dOk">${grant ? "已發放" : "確定作廢"}</button></div>`;
   $("#ov").classList.remove("hidden"); $("#aNote").focus();
@@ -302,15 +304,23 @@ async function act(d, patch, msg) {
   try { await store.updateDraw(d.id, patch); toast(msg); } catch (x) { console.error(x); toast("更新失敗，請確認網路或權限"); }
 }
 function csv() {
-  const head = ["抽獎時間", "後五碼", "電話", "包廂", "結果", "獎品類型", "數值", "狀態", "申請時間", "發放時間", "備註"];
-  const rows = visible().map(d => [fmtT(d.createdAt), d.order5, "'" + d.phone, d.room, d.prizeName || "未自摸", Store.TYPE_LABEL[d.prizeType] || "", d.prizeValue ?? "", ST_LABEL[d.status], fmtT(d.requestedAt), fmtT(d.grantedAt), d.adminNote || ""]);
+  const head = ["抽獎時間", "店家", "後五碼", "電話", "包廂", "結果", "獎品類型", "數值", "狀態", "申請時間", "發放時間", "備註"];
+  const rows = visible().map(d => [fmtT(d.createdAt), sName(d.store), d.order5, "'" + d.phone, d.room, d.prizeName || "未自摸", Store.TYPE_LABEL[d.prizeType] || "", d.prizeValue ?? "", ST_LABEL[d.status], fmtT(d.requestedAt), fmtT(d.grantedAt), d.adminNote || ""]);
   return [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
 }
 $("#copyCsv").onclick = async () => { try { await navigator.clipboard.writeText(csv()); toast("已複製，可貼到 Excel / Google 試算表"); } catch (e) { toast("無法複製，請改用下載"); } };
 $("#dlCsv").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv()], { type: "text/csv" })); a.download = "周年慶抽獎紀錄.csv"; document.body.appendChild(a); a.click(); a.remove(); };
 
 /* ---------- 獎品與機率 ---------- */
-function loadPrizeEditor() { editPrizes = Store.sortedPrizes(cfg).map(p => ({ ...p })); renderPrizeRows(); renderMix(); }
+let editPool = "main";
+const poolKey = () => editPool === "main" ? "prizes" : "sisterPrizes";
+function loadPrizeEditor() {
+  editPrizes = Store.sortedPool(cfg[poolKey()]).map(p => ({ ...p }));
+  document.querySelectorAll("#poolTabs .chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.p === editPool)));
+  $("#poolNote").textContent = "適用：" + Store.storesOf(cfg).filter(s => (s.pool || "main") === editPool).map(s => s.name).join("、");
+  renderPrizeRows(); renderMix();
+}
+$("#poolTabs").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b || b.dataset.p === editPool) return; editPool = b.dataset.p; loadPrizeEditor(); });
 function renderPrizeRows() {
   $("#prows").innerHTML = editPrizes.map((p, i) => `<tr data-i="${i}">
     <td><input class="in" data-k="name" value="${esc(p.name)}" aria-label="獎品名稱"></td>
@@ -332,7 +342,7 @@ $("#prows").addEventListener("input", e => {
   renderMix();
 });
 $("#prows").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; editPrizes.splice(+b.dataset.del, 1); renderPrizeRows(); renderMix(); });
-$("#addPrize").onclick = () => { editPrizes.push({ id: "p" + Date.now().toString(36), name: "新獎品", type: "coupon", value: 1, rate: 5, stock: 0 }); renderPrizeRows(); renderMix(); };
+$("#addPrize").onclick = () => { editPrizes.push({ id: (editPool === "main" ? "p" : "s") + Date.now().toString(36), name: "新獎品", type: "coupon", value: 1, rate: 5, stock: 0 }); renderPrizeRows(); renderMix(); };
 $("#estN").addEventListener("input", renderMix);
 $("#estAvg").addEventListener("input", renderMix);
 function renderMix() {
@@ -343,10 +353,10 @@ function renderMix() {
   $("#legend").innerHTML = editPrizes.map((p, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(p.name)} ${esc(p.rate)}%</span>`).join("");
   const w = $("#mixWarn");
   if (total > 100) { w.textContent = `中獎率加起來是 ${+total.toFixed(2)}%，超過 100%，最後幾項獎品抽不到。請調低。`; w.classList.remove("hidden"); } else w.classList.add("hidden");
-  const n = Number($("#estN").value) || 0, avg = Number($("#estAvg").value) || 0, sum = { free: 0, hours: 0, stored: 0, coupon: 0, other: 0 }, people = {};
+  const n = Number($("#estN").value) || 0, avg = Number($("#estAvg").value) || 0, sum = { free: 0, hours: 0, stored: 0, coupon: 0, room: 0, other: 0 }, people = {};
   editPrizes.forEach(p => { let k = n * (p.rate || 0) / 100; if (p.stock) k = Math.min(k, p.stock); const per = p.type === "free" ? (p.value ? Math.min(avg, p.value) : avg) : (Number(p.value) || 0); sum[p.type] += k * per; people[p.type] = (people[p.type] || 0) + k; });
   const winners = Object.values(people).reduce((a, b) => a + b, 0);
-  $("#est").innerHTML = `<div>中獎人數<b>${Math.round(winners)} 人</b></div>${sum.hours ? `<div>贈送時數<b>${Math.round(sum.hours)} 小時</b></div>` : ""}<div>儲值金<b>$${Math.round(sum.stored).toLocaleString()}</b></div><div>免單儲值<b>$${Math.round(sum.free).toLocaleString()}</b></div><div>續時券<b>${Math.round(sum.coupon)} 張</b></div>`;
+  $("#est").innerHTML = `<div>中獎人數<b>${Math.round(winners)} 人</b></div>${sum.hours ? `<div>贈送時數<b>${Math.round(sum.hours)} 小時</b></div>` : ""}${sum.stored ? `<div>儲值金<b>$${Math.round(sum.stored).toLocaleString()}</b></div>` : ""}${sum.free ? `<div>免單儲值<b>$${Math.round(sum.free).toLocaleString()}</b></div>` : ""}${sum.room ? `<div>免費包廂<b>${Math.round(sum.room)} 小時</b></div>` : ""}<div>續時券<b>${Math.round(sum.coupon)} 小時</b></div>`;
 }
 $("#savePrizes").onclick = async () => {
   const total = editPrizes.reduce((s, p) => s + (Number(p.rate) || 0), 0);
@@ -354,7 +364,7 @@ $("#savePrizes").onclick = async () => {
   if (editPrizes.some(p => !String(p.name).trim())) return toast("每個獎品都要有名稱");
   const prizes = {};
   editPrizes.forEach((p, i) => prizes[p.id] = { name: String(p.name).trim(), type: p.type, value: Number(p.value) || 0, rate: Number(p.rate) || 0, stock: Math.max(0, Math.floor(Number(p.stock) || 0)), sort: i + 1 });
-  await saveCfg({ ...cfg, prizes }, "獎品設定已儲存");
+  await saveCfg({ ...cfg, [poolKey()]: prizes }, (editPool === "main" ? "闆娘店" : "姊妹店") + "獎品設定已儲存");
 };
 
 /* ---------- 活動設定 ---------- */
@@ -362,16 +372,17 @@ function loadEventForm() {
   $("#eTitle").value = cfg.title || ""; $("#eSub").value = cfg.subtitle || "";
   $("#eStart").value = toLocalInput(cfg.startAt); $("#eEnd").value = toLocalInput(cfg.endAt);
   document.querySelectorAll("input[name=mode]").forEach(r => r.checked = r.value === (cfg.mode || "auto"));
-  $("#eRooms").value = (cfg.rooms || []).join(" "); $("#eNote").value = cfg.redeemNote || "";
+  $("#eStores").innerHTML = Store.storesOf(cfg).map(st => `<label for="eR_${esc(st.id)}">${esc(st.name)} 包廂（用逗號分開）</label><input class="in" id="eR_${esc(st.id)}" data-store="${esc(st.id)}" value="${esc((st.rooms || []).join("，"))}">`).join("");
+  $("#eNote").value = cfg.redeemNote || "";
 }
 $("#saveEvent").onclick = async () => {
   const s = new Date($("#eStart").value).getTime(), e = new Date($("#eEnd").value).getTime();
   if (!s || !e || e <= s) return toast("請確認開始與結束時間");
-  const rooms = $("#eRooms").value.split(/[\s,，、]+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
-  if (!rooms.length) return toast("至少要有一個包廂");
-  if (rooms.some(r => r.length > 10)) return toast("包廂名稱請在 10 個字以內");
+  const stores = Store.storesOf(cfg).map(st => ({ ...st, rooms: ($("#eR_" + st.id).value || "").split(/[,，、]+/).map(x => x.trim()).filter(Boolean).slice(0, 20) }));
+  if (stores.some(st => !st.rooms.length)) return toast("每家店至少要有一個包廂");
+  if (stores.some(st => st.rooms.some(r => r.length > 10))) return toast("包廂名稱請在 10 個字以內");
   const mode = (document.querySelector("input[name=mode]:checked") || {}).value || "auto";
-  await saveCfg({ ...cfg, title: $("#eTitle").value.trim(), subtitle: $("#eSub").value.trim(), startAt: s, endAt: e, mode, rooms, redeemNote: $("#eNote").value.trim() }, "活動設定已儲存");
+  await saveCfg({ ...cfg, title: $("#eTitle").value.trim(), subtitle: $("#eSub").value.trim(), startAt: s, endAt: e, mode, stores, redeemNote: $("#eNote").value.trim() }, "活動設定已儲存");
 };
 $("#resetBtn").onclick = async () => {
   if ($("#resetTxt").value.trim() !== "清除") return toast("請先輸入「清除」兩個字");
